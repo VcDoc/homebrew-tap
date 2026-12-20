@@ -1,26 +1,26 @@
 # Homebrew tap
 
-```sh
-brew install --cask vcdoc/tap/bridgeplay
-```
+## Casks
 
-[Bridgeplay](https://bridgeplay.dev/) runs Windows games in Steam for Mac.
-It requires Apple silicon and macOS 26 or later.
+| App | Requirements | Install |
+| --- | --- | --- |
+| [Bridgeplay](https://bridgeplay.dev/) | Apple silicon, macOS 26+ | `brew install --cask vcdoc/tap/bridgeplay` |
 
-## Choosing a Steam app
+### Bridgeplay
 
-Installing the cask leaves Steam alone. [Bridgeplay’s setup](https://bridgeplay.dev/guides/install)
-modifies and re-signs the selected copy of Steam.
+Homebrew installs Bridgeplay from the [upstream release](https://github.com/raymondchins/Bridgeplay/releases/latest).
+Steam stays unchanged until you run [Bridgeplay setup](https://bridgeplay.dev/guides/install).
 
-To keep the original app untouched, quit Steam and copy `/Applications/Steam.app`
-to `~/Applications/Steam.app`. On first launch, click **Not Now**, then select
-the copy under **Settings → Steam → Location** before continuing setup.
-Both copies share the same Steam data under one macOS account.
+Setup modifies and re-signs the selected Steam app. To select a different copy,
+click **Not Now** on first launch and choose **Settings → Steam → Location**.
+All copies under the same macOS login share Steam’s settings and library data.
 
-## Uninstall
+Before running `brew uninstall --cask bridgeplay`, use **Status → Repair Steam**
+if you completed setup.
 
-If you completed setup, choose **Status → Repair Steam** in Bridgeplay first.
+## Maintenance
 
-```sh
-brew uninstall --cask bridgeplay
-```
+Run `brew livecheck --tap=vcdoc/tap` to check for new releases.
+The [update workflow](.github/workflows/autobump.yml) checks enrolled casks daily.
+It verifies the app’s signature, developer team, bundle ID and version before
+publishing a version and checksum change.
