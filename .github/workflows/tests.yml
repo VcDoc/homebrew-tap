@@ -3,6 +3,9 @@ name: Test tap
 on:
   push:
     branches: [master]
+    paths:
+      - "Casks/**"
+      - "Formula/**"
   pull_request:
   workflow_dispatch:
 

@@ -1,0 +1,108 @@
+name: Update one cask
+
+on:
+  workflow_call:
+    inputs:
+      cask:
+        type: string
+        required: true
+      app:
+        type: string
+        required: true
+      identifier:
+        type: string
+        required: true
+      team:
+        type: string
+        required: true
+      verify_current:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CASK: vcdoc/tap/${{ inputs.cask }}
+
+jobs:
+  check:
+    name: Check ${{ inputs.cask }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      outdated: ${{ steps.release.outputs.outdated }}
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # 2026.12.07.1
+        with:
+          stable: true
+
+      - name: Check upstream version
+        id: release
+        shell: bash
+        run: |
+          release=$(brew livecheck --cask --json "$CASK" | jq -e '.[0].version')
+          echo "$release"
+          version=$(jq -er '.latest' <<< "$release")
+          if ! [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::Unexpected version for $CASK"
+            exit 1
+          fi
+          outdated=$(jq -er '.outdated | booleans | tostring' <<< "$release")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "outdated=$outdated" >> "$GITHUB_OUTPUT"
+
+  update:
+    name: Verify ${{ inputs.cask }} on macOS
+    needs: check
+    if: needs.check.outputs.outdated == 'true' || inputs.verify_current
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      FILE: Casks/${{ inputs.cask }}.rb
+      APP: /Applications/${{ inputs.app }}
+
+    steps:
+      - uses: Homebrew/actions/setup-homebrew@b5774e604ae5b43db5b6eb59a831cb604f1ce660 # 2026.12.07.1
+        with:
+          stable: true
+
+      - name: Update version and checksum
+        if: needs.check.outputs.outdated == 'true'
+        shell: bash
+        run: |
+          brew bump-cask-pr --write-only --no-style --no-audit --version="$VERSION" "$CASK"
+          # Only version and checksum changes may ship automatically.
+          diff <(git show "HEAD:$FILE" | grep -Ev '^  (version|sha256) "') \
+               <(grep -Ev '^  (version|sha256) "' "$FILE")
+          brew style "$FILE"
+          brew audit --cask "$CASK"
+
+      - name: Verify the signed release
+        env:
+          TEAM: ${{ inputs.team }}
+          IDENTIFIER: ${{ inputs.identifier }}
+        shell: bash
+        run: |
+          brew install --cask --require-sha "$CASK"
+          codesign --verify --deep --strict "$APP"
+          codesign -dv --verbose=4 "$APP" 2>&1 | grep -Fx "TeamIdentifier=$TEAM"
+          spctl --assess --type execute "$APP"
+          plist="$APP/Contents/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$IDENTIFIER"
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION"
+          brew uninstall --cask "$CASK"
+
+      - name: Publish verified update
+        if: needs.check.outputs.outdated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/$FILE" \
+            -f message="${CASK##*/} $VERSION" \
+            -f sha="$(git rev-parse "HEAD:$FILE")" \
+            -f content="$(base64 < "$FILE" | tr -d '\n')" --silent

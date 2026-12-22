@@ -21,6 +21,7 @@ if you completed setup.
 ## Maintenance
 
 Run `brew livecheck --tap=vcdoc/tap` to check for new releases.
-The [update workflow](.github/workflows/autobump.yml) checks enrolled casks daily.
-It verifies the app’s signature, developer team, bundle ID and version before
-publishing a version and checksum change.
+The [update workflow](.github/workflows/autobump.yml) checks each enrolled cask
+daily on Linux. When a new version is available, a Mac installs the app and
+checks its signature, developer team, bundle ID and version before publishing
+the version and checksum. Manual runs can also verify current releases.
